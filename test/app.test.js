@@ -123,3 +123,12 @@ test('limita las peticiones por minuto', async () => {
   for (let i = 0; i < 20; i++) codigos.push((await post('/api/explicar', { texto: 'EC2' })).status);
   assert.ok(codigos.includes(429));
 });
+
+test('ACCESS_CODE: bloqueo tras muchos códigos incorrectos', async () => {
+  process.env.ACCESS_CODE = 'secreto-fuerza-bruta';
+  try {
+    let ultimo = 0;
+    for (let i = 0; i < 12; i++) ultimo = (await post('/api/explicar', { texto: 'EC2' }, { 'x-access-code': 'mal' + i })).status;
+    assert.equal(ultimo, 429);
+  } finally { delete process.env.ACCESS_CODE; }
+});
