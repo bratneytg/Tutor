@@ -51,7 +51,8 @@ function superaLimite(clave, max, ms) {
 }
 function ipDe(req) {
   if (process.env.TRUST_PROXY) {
-    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    // La última IP es la que añade el proxy (Render); las anteriores las puede inventar el cliente.
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
     if (xff) return xff;
   }
   return req.socket.remoteAddress || 'desconocida';
@@ -83,7 +84,11 @@ async function api(req, res, ruta) {
   }
 
   if (req.method !== 'POST') return responder(res, 405, { error: 'Método no permitido' });
-  if (!codigoValido(req)) return responder(res, 401, { success: false, codigo: 'CODIGO', error: 'Código de acceso incorrecto' });
+  if (!codigoValido(req)) {
+    // Tras 10 códigos incorrectos en 15 min desde la misma IP se bloquea un rato (frena la fuerza bruta).
+    if (superaLimite(`c:${ipDe(req)}`, 10, 15 * 60_000)) return responder(res, 429, { success: false, error: 'Demasiados intentos, espera unos minutos' });
+    return responder(res, 401, { success: false, codigo: 'CODIGO', error: 'Código de acceso incorrecto' });
+  }
 
   if (ruta === '/api/explicar') {
     if (superaLimite(`e:${ipDe(req)}`, 15, 60_000)) return responder(res, 429, { success: false, error: 'Demasiadas peticiones, espera un momento' });
